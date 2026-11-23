@@ -1,3 +1,4 @@
+# Grocery Saver – Smart Shopping Plans
 A web app that helps shoppers in Wellington plan a grocery trip by comparing supermarket prices and working out the **true cost** of a trip: the basket price plus the fuel it takes to get there and back.
 
 **Live demo:** https://ggggrocery.vercel.app
