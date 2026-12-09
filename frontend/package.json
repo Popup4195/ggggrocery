@@ -14,7 +14,6 @@
     "react-dom": "^19.2.6",
     "recharts": "^2.15.3"
   },
-
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/react": "^19.2.14",
@@ -25,5 +24,8 @@
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
     "vite": "^8.0.12"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
