@@ -19,12 +19,43 @@ import { getPurchaseSelection } from './utils/purchaseUnit'
 import groceryHero from './assets/grocery-hero.jpg'
 import './App.css'
 
+function getBaseUnitFromCatalog(name, catalog) {
+  if (!name.trim()) return ''
+  const lowerName = name.trim().toLowerCase()
+  const match = catalog.find(
+      p => p.name.toLowerCase() === lowerName
+  )
+  return match ? getPurchaseSelection(match).baseUnit : ''
+}
 
 function App() {
   // ========== Existing grocery comparison state ==========
-  const [items, setItems] = useState([
-    { name: '', quantity: 1, baseUnit: '', query: '', category: null, confirmed: false }
-  ])
+  const [items, setItems] = useState(() => {
+    const defaultItems = [
+      { name: '', quantity: 1, baseUnit: '', query: '', category: null, confirmed: false }
+    ]
+
+    if (new URLSearchParams(window.location.search).get('list')) {
+      return defaultItems
+    }
+
+    try {
+      const savedItems = sessionStorage.getItem('groceryItems')
+      if (!savedItems) return defaultItems
+
+      const parsed = JSON.parse(savedItems)
+      if (!Array.isArray(parsed)) return defaultItems
+
+      return parsed.map(item => ({
+        ...item,
+        query: item.query ?? item.name,
+        category: item.category ?? null,
+        confirmed: item.confirmed ?? false
+      }))
+    } catch {
+      return defaultItems
+    }
+  })
   const [chains, setChains] = useState([])
   const [selectedChains, setSelectedChains] = useState([])
   const [branchesByChain, setBranchesByChain] = useState({})
@@ -137,9 +168,17 @@ function App() {
         setBranchesByChain(branchesMap)
 
         // Fetch product catalog for auto-complete
+        // Fetch product catalog for auto-complete
         const productsRes = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/products`)
         const productsData = await productsRes.json()
         setProductCatalog(productsData)
+
+        if (!new URLSearchParams(window.location.search).get('list')) {
+          setItems(prev => prev.map(item => ({
+            ...item,
+            baseUnit: getBaseUnitFromCatalog(item.name, productsData)
+          })))
+        }
       } catch (err) {
         console.error('Failed to fetch initial data:', err)
       }
@@ -190,15 +229,20 @@ function App() {
   const MAX_SELECTED_BRANCHES = 7
 
   // when a chain is unticked (by the user or a shared-list sync), drop its ticked branches
-  useEffect(() => {
-    const allowed = new Set(
-        selectedChains.flatMap(chainId => (branchesByChain[chainId] || []).map(b => b.branchId))
-    )
-    setSelectedBranchIds(prev => {
-      const next = prev.filter(id => allowed.has(id))
-      return next.length === prev.length ? prev : next
-    })
-  }, [selectedChains, branchesByChain])
+  const allowedBranchIds = new Set(
+      selectedChains.flatMap(chainId =>
+          (branchesByChain[chainId] || [])
+              .map(b => b.branchId)
+      )
+  )
+
+  const validBranchIds = selectedBranchIds.filter(
+      id => allowedBranchIds.has(id)
+  )
+
+  if (validBranchIds.length !== selectedBranchIds.length) {
+    setSelectedBranchIds(validBranchIds)
+  }
 
   const handleBranchToggle = (branchId) => {
     setSelectedBranchIds(prev => {
@@ -210,12 +254,7 @@ function App() {
 
   // ========== Grocery helpers ==========
   const getBaseUnit = (name) => {
-    if (!name.trim()) return ''
-    const lowerName = name.trim().toLowerCase()
-    const match = productCatalog.find(
-        p => p.name.toLowerCase() === lowerName
-    )
-    return match ? getPurchaseSelection(match).baseUnit : ''
+    return getBaseUnitFromCatalog(name, productCatalog)
   }
 
   const updateItemName = (index, newName) => {
@@ -269,26 +308,6 @@ function App() {
     setItems(newItems)
     setActiveSuggestionIndex(null)
   }
-
-  useEffect(() => {
-    // FR-S1: a ?list=<id> link takes priority over local session state — that list
-    // is loaded by the effect below instead.
-    if (new URLSearchParams(window.location.search).get('list')) return
-
-    const savedItems = sessionStorage.getItem('groceryItems')
-    if (savedItems) {
-      const parsed = JSON.parse(savedItems)
-      parsed.forEach(item => {
-        item.baseUnit = getBaseUnit(item.name)
-        // Old sessions saved before these fields existed: fall back to sensible defaults.
-        if (item.query === undefined) item.query = item.name
-        if (item.category === undefined) item.category = null
-        if (item.confirmed === undefined) item.confirmed = false
-      })
-      setItems(parsed)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [productCatalog])
 
   useEffect(() => {
     // Local-session persistence keeps running regardless of shared-link state —
